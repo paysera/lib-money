@@ -2,6 +2,8 @@
 
 namespace Evp\Component\Money;
 
+use Evp\Component\Money\Internal\InputGuard;
+
 class CurrencyIsoNumber
 {
     /**
@@ -203,7 +205,10 @@ class CurrencyIsoNumber
     public function getCurrencyCode($currencyNumber)
     {
         if (!isset(self::$codes[$currencyNumber])) {
-            throw new MoneyException(sprintf("Currency ISO number (%s) not exist", $currencyNumber));
+            throw new MoneyException(sprintf(
+                "Currency ISO number (%s) not exist",
+                InputGuard::escapeForMessage($currencyNumber)
+            ));
         }
         return self::$codes[$currencyNumber];
     }
@@ -222,6 +227,9 @@ class CurrencyIsoNumber
                 return $currencyIsoNumber;
             }
         }
-        throw new MoneyException(sprintf("Currency ISO code (%s) not exist", $currencyCode));
+        throw new MoneyException(sprintf(
+            "Currency ISO code (%s) not exist",
+            InputGuard::escapeForMessage($currencyCode)
+        ));
     }
 }

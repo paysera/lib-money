@@ -2,36 +2,12 @@
 
 namespace Evp\Component\Money;
 
+use Evp\Component\Money\Internal\InputGuard;
 use Maba\Component\Monetary\MoneyInterface;
 
 class Money implements MoneyInterface
 {
     const DEFAULT_SCALE = 6;
-
-    /**
-     * @internal
-     */
-    const INTEGER_PATTERN = '/^-?\d+\z/';
-
-    /**
-     * @internal
-     */
-    const SIGNED_INTEGER_PATTERN = '/^[-+]?\d+\z/';
-
-    /**
-     * @internal
-     */
-    const SIGNED_DECIMAL_PATTERN = '/^[-+]?\d+(\.\d+)?\z/';
-
-    /**
-     * @internal
-     */
-    const DECIMAL_PATTERN = '/^-?\d+(\.\d+)?\z/';
-
-    /**
-     * @internal
-     */
-    const OPERAND_PATTERN = '/^[-+]?(\d+(\.\d*)?|\.\d+)\z/';
 
     /**
      * Currency fractions
@@ -252,11 +228,11 @@ class Money implements MoneyInterface
         } else {
             $amount = str_replace(',', '.', $amount);
             if (substr_count($amount, '.') > 1) {
-                throw new MoneyException('Invalid amount: ' . self::escapeForMessage($amount));
+                throw new MoneyException('Invalid amount: ' . InputGuard::escapeForMessage($amount));
             }
 
-            if (!preg_match(self::SIGNED_DECIMAL_PATTERN, $amount)) {
-                throw new MoneyException('Amount has invalid chars: ' . self::escapeForMessage($amount));
+            if (!preg_match(InputGuard::SIGNED_DECIMAL_PATTERN, $amount)) {
+                throw new MoneyException('Amount has invalid chars: ' . InputGuard::escapeForMessage($amount));
             }
 
             $amount = preg_replace('/^([-+]?)0+(\d)/', '$1$2', $amount);
@@ -285,7 +261,7 @@ class Money implements MoneyInterface
      */
     protected function setAmountInCents($amountInCents)
     {
-        if (!preg_match(self::INTEGER_PATTERN, $amountInCents)) {
+        if (!preg_match(InputGuard::INTEGER_PATTERN, $amountInCents)) {
             throw new MoneyException('Amount must be integer');
         }
 
@@ -334,7 +310,7 @@ class Money implements MoneyInterface
      */
     protected function setAmountInMinorUnits($amountInMinorUnits = null, $currency = null)
     {
-        if (!preg_match(self::INTEGER_PATTERN, $amountInMinorUnits)) {
+        if (!preg_match(InputGuard::INTEGER_PATTERN, $amountInMinorUnits)) {
             throw new MoneyException('Amount must be integer');
         }
         $fraction = static::getFraction($currency);
@@ -424,7 +400,7 @@ class Money implements MoneyInterface
         $currency = strtoupper($currency);
 
         if (!isset(static::$fractions[$currency])) {
-            throw new MoneyException(sprintf('Unsupported currency: %s', self::escapeForMessage($currency)));
+            throw new MoneyException(sprintf('Unsupported currency: %s', InputGuard::escapeForMessage($currency)));
         }
 
         $this->currency = $currency;
@@ -820,7 +796,7 @@ class Money implements MoneyInterface
     {
         $currency = strtoupper($currency);
         if (!isset(static::$fractions[$currency])) {
-            throw new MoneyException(sprintf('Unsupported currency: %s', self::escapeForMessage($currency)));
+            throw new MoneyException(sprintf('Unsupported currency: %s', InputGuard::escapeForMessage($currency)));
         }
         return static::$fractions[$currency];
     }
@@ -839,16 +815,16 @@ class Money implements MoneyInterface
     static public function createFromNoDelimiterAmount($amount, $currency, $fraction = 2)
     {
         $amount = (string)$amount;
-        if ($amount !== '' && !preg_match(self::SIGNED_INTEGER_PATTERN, $amount)) {
-            throw new MoneyException('Invalid amount without delimiter: ' . self::escapeForMessage($amount));
+        if ($amount !== '' && !preg_match(InputGuard::SIGNED_INTEGER_PATTERN, $amount)) {
+            throw new MoneyException('Invalid amount without delimiter: ' . InputGuard::escapeForMessage($amount));
         }
         $fraction = self::normalizeFraction($fraction);
         $sign = $amount !== '' && $amount[0] === '-' ? '-' : '';
         $amount = ltrim($amount, '-+');
         if ($fraction > 0) {
-            $digits = str_split(str_repeat('0', $fraction) . $amount);
-            $left = implode('', array_slice($digits, 0, -$fraction));
-            $right = '.' . implode('', array_slice($digits, -$fraction));
+            $padded = str_repeat('0', $fraction) . $amount;
+            $left = substr($padded, 0, -$fraction);
+            $right = '.' . substr($padded, -$fraction);
         } else {
             $left = $amount;
             $right = '';
@@ -973,15 +949,15 @@ class Money implements MoneyInterface
             throw new MoneyException('Fraction must be finite: ' . $fraction);
         }
         if (!is_int($fraction) && !is_float($fraction) && !(is_string($fraction) && is_numeric(trim($fraction)))) {
-            $shown = is_scalar($fraction) ? var_export($fraction, true) : gettype($fraction);
-            throw new MoneyException('Fraction must be a number: ' . self::escapeForMessage($shown));
+            $shown = is_string($fraction) ? "'" . InputGuard::escapeForMessage($fraction) . "'" : gettype($fraction);
+            throw new MoneyException('Fraction must be a number: ' . $shown);
         }
         $number = is_string($fraction) ? trim($fraction) + 0 : $fraction;
         if ($number < 0) {
-            throw new MoneyException('Fraction must not be negative: ' . self::escapeForMessage($fraction));
+            throw new MoneyException('Fraction must not be negative: ' . InputGuard::escapeForMessage($fraction));
         }
         if (is_float($number) && $number >= (float)PHP_INT_MAX) {
-            throw new MoneyException('Fraction is out of range: ' . self::escapeForMessage($fraction));
+            throw new MoneyException('Fraction is out of range: ' . InputGuard::escapeForMessage($fraction));
         }
 
         return (int)$number;
@@ -997,7 +973,7 @@ class Money implements MoneyInterface
      */
     private static function normalizeOperand($operand, $name)
     {
-        $operand = self::castStringable($operand);
+        $operand = InputGuard::castStringable($operand);
         if (in_array($operand, [null, false, ''], true)) {
             return '0';
         }
@@ -1013,11 +989,11 @@ class Money implements MoneyInterface
             return $decimal;
         }
         $isScalar = is_scalar($operand);
-        if (!$isScalar || !preg_match(self::OPERAND_PATTERN, (string)$operand)) {
+        if (!$isScalar || !preg_match(InputGuard::OPERAND_PATTERN, (string)$operand)) {
             throw new MoneyException(sprintf(
                 'Invalid %s: %s',
                 $name,
-                self::escapeForMessage($isScalar ? $operand : gettype($operand))
+                InputGuard::escapeForMessage($isScalar ? $operand : gettype($operand))
             ));
         }
 
@@ -1050,28 +1026,6 @@ class Money implements MoneyInterface
         }
 
         return ($value < 0 ? '-' : '') . $decimal;
-    }
-
-    /**
-     * @internal
-     *
-     * @param mixed $value
-     *
-     * @return mixed
-     */
-    public static function castStringable($value)
-    {
-        return is_object($value) && method_exists($value, '__toString') ? (string)$value : $value;
-    }
-
-    /**
-     * @param mixed $value
-     *
-     * @return string
-     */
-    private static function escapeForMessage($value)
-    {
-        return addcslashes((string)$value, "\0..\37\177\\");
     }
 
     /**
