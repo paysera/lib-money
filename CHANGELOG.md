@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## 2.13.0 - Unreleased
+### Changed
+- `new Money()`, `Money::create()` and `Money::createFromNoDelimiterAmount()` reject a boolean, an array, a resource or an object without `__toString()` as the amount with `MoneyException('Amount must be a number, <type> given')`, and `Money::createFromCents()` and `createFromMinorUnits()` reject them with `MoneyException('Amount must be integer')`. `true` used to give `1` (`0.01` in `createFromNoDelimiterAmount()`, cents or minor units) and `false` gave `0.00` in `createFromNoDelimiterAmount()`; an array, a resource or an object gave, depending on the entry point and the PHP version, a PHP warning or notice with an amount-format message, a `TypeError` or an `Error`. 2.12.0 kept `createFromNoDelimiterAmount()` as in 2.11.0 for these inputs; this release rejects them there too. Through `MoneyNormalizer`, a boolean or array amount gives `InvalidDataException('Invalid amount specified')`: a JSON `"amount": true` used to become `1`, and an array gave a `TypeError` on PHP 8
+- A currency that is a boolean, an array, a resource or an object without `__toString()` is rejected with `MoneyException('Unsupported currency: <type>')` by `new Money()`, the factories and `Money::getFraction()`. They were already rejected, with a different message: `true` as `Unsupported currency: 1`, `false` as `Unsupported currency: `, and an array, a resource or an object as `Unsupported currency: ` after a PHP warning on PHP 7, while an array, a resource or an object gave a `TypeError` on PHP 8. A missing currency keeps `Unsupported currency: `
+- A leading `+` is not stored: `new Money('+5')` holds `5`, so `negate()` gives `-5` instead of throwing, and `formatAmount()`, `getAsString()`, `getArrayRepresentation()` and `MoneyNormalizer::mapFromEntity()` print `5.00` instead of `+5.00`
+- A zero amount is stored without a sign and keeps its decimals: `-0.00` and `+0.00` hold `0.00`, `-0` and `+0` hold `0`. This covers input such as `new Money('-0.00')` and `createFromNoDelimiterAmount('-0')`, and zero results of arithmetic, which some bcmath builds return signed (`round()` of `-0.004` gives `-0.00` on PHP 7.4.3). For these zero amounts `formatAmount()` and the outputs above print `0.00` instead of `-0.00`; a negative amount below the smallest unit, such as `-0.001`, still prints `-0.00`
+- `new Money()` accepts a float that PHP writes in scientific notation, by the rule `mul()` and `div()` use since 2.12.0: `0.00001` gives `0.00001`, `1.0E+15` gives `1000000000000000`, and a float of at least `1` whose printed digits are not exact (e.g. `123456789012345.0` with the default `precision=14`) is rejected with `MoneyException('Invalid amount: …')`. Both used to be rejected with `Amount has invalid chars`. Every other float gives the same amount as before
+- `getAmount()` of `+5` and `5` are now identical (`===`), and so are those of `-0.00` and `0.00`, so `assertEquals()` on such `Money` objects passes
+- Every other input gives the same amount as in 2.12.1
+
+### Upgrading
+- A client that sends a boolean amount is rejected where the amount used to be accepted as `1` (or `0.01`)
+- Code and tests that expect a leading `+` or `-0` in `getAmount()` or `formatAmount()` get the unsigned form
+- JMS Serializer with the bundled mapping (`src/serializer/Money.xml`, `type="string"`) casts the amount to a string before `Money` sees it, so a JSON `true` still becomes `1` on that path. Objects restored with `unserialize()` keep the amount they were stored with
+
 ## 2.12.1 - 2026-12-10
 ### Fixed
 - `CurrencyIsoNumber::getCurrencyCode()` and `getCurrencyNumber()` escape ASCII control characters and backslashes in the rejected number or code, as `Money` does since 2.12.0, so a line feed can no longer split a log line. Ordinary input is reported as before

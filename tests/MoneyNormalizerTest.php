@@ -48,7 +48,7 @@ class MoneyNormalizerTest extends TestCase
     }
 
     /**
-     * @param array<string, string> $data
+     * @param array<string, mixed> $data
      *
      * @dataProvider mapToEntityRejectsProvider
      */
@@ -76,6 +76,13 @@ class MoneyNormalizerTest extends TestCase
             ],
             'more decimals than the currency has' => [
                 ['amount' => '10.555', 'currency' => 'EUR'],
+                'Too small fraction for the amount specified',
+            ],
+            'boolean true' => [['amount' => true, 'currency' => 'EUR'], 'Invalid amount specified'],
+            'array amount' => [['amount' => [1], 'currency' => 'EUR'], 'Invalid amount specified'],
+            'array currency' => [['amount' => '1', 'currency' => ['EUR']], 'Invalid amount specified'],
+            'float below the smallest unit of the currency' => [
+                ['amount' => 0.00001, 'currency' => 'EUR'],
                 'Too small fraction for the amount specified',
             ],
         ];
@@ -151,6 +158,10 @@ class MoneyNormalizerTest extends TestCase
             ],
             'cents with a line ending' => ['mapFromCents', "1050\n", 'EUR', 'Invalid amount specified'],
             'minor units with a line ending' => ['mapFromMinorUnits', "1050\n", 'EUR', 'Invalid amount specified'],
+            'cents as boolean true' => ['mapFromCents', true, 'EUR', 'Invalid amount specified'],
+            'minor units as boolean true' => ['mapFromMinorUnits', true, 'EUR', 'Invalid amount specified'],
+            'cents as an array' => ['mapFromCents', [1], 'EUR', 'Invalid amount specified'],
+            'minor units as an array' => ['mapFromMinorUnits', [1], 'EUR', 'Invalid amount specified'],
         ];
     }
 
@@ -181,6 +192,8 @@ class MoneyNormalizerTest extends TestCase
                 ['amount' => '10.55', 'currency' => 'EUR'],
             ],
             'currency without decimals' => ['1050', 'JPY', ['amount' => '1050', 'currency' => 'JPY']],
+            'plus-signed amount' => ['+5', 'EUR', ['amount' => '5.00', 'currency' => 'EUR']],
+            'negative zero' => ['-0.00', 'EUR', ['amount' => '0.00', 'currency' => 'EUR']],
         ];
     }
 
@@ -198,5 +211,83 @@ class MoneyNormalizerTest extends TestCase
         $money = new Money('1234.56', 'EUR');
 
         $this->assertEquals($money, $normalizer->mapToEntity($normalizer->mapFromEntity($money)));
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     *
+     * @dataProvider mapToEntityNormalizesTheAmountProvider
+     */
+    public function testMapToEntityNormalizesTheAmount(array $data, string $expectedAmount, string $expectedCurrency)
+    {
+        $money = (new MoneyNormalizer())->mapToEntity($data);
+
+        $this->assertSame($expectedAmount, $money->getAmount());
+        $this->assertSame($expectedCurrency, $money->getCurrency());
+    }
+
+    /**
+     * @return array[]
+     */
+    public function mapToEntityNormalizesTheAmountProvider()
+    {
+        return [
+            'negative zero with a decimal comma' => [['amount' => '-0,00', 'currency' => 'EUR'], '0.00', 'EUR'],
+            'stringable plus-signed amount and currency' => [
+                ['amount' => new StringableOperand('+5'), 'currency' => new StringableOperand('eur')],
+                '5',
+                'EUR',
+            ],
+            'exact float in scientific notation' => [['amount' => 1.0E+15, 'currency' => 'EUR'], '1000000000000000', 'EUR'],
+        ];
+    }
+
+    /**
+     * @param mixed $amount
+     * @param mixed $currency
+     *
+     * @dataProvider mapFromAmountRejectsProvider
+     */
+    public function testMapFromAmountRejects($amount, $currency)
+    {
+        $this->expectException(InvalidDataException::class);
+        $this->expectExceptionMessage('Invalid amount specified');
+
+        (new MoneyNormalizer())->mapFromAmount($amount, $currency);
+    }
+
+    /**
+     * @return array[]
+     */
+    public function mapFromAmountRejectsProvider()
+    {
+        return [
+            'boolean false' => [false, 'EUR'],
+            'stringable returning an empty string' => [new StringableOperand(''), 'EUR'],
+            'boolean currency' => ['1', true],
+            'infinity' => [INF, 'EUR'],
+        ];
+    }
+
+    /**
+     * @dataProvider mapFromCentsAndMinorUnitsRejectsABooleanCurrencyProvider
+     */
+    public function testMapFromCentsAndMinorUnitsRejectsABooleanCurrency(string $method)
+    {
+        $this->expectException(InvalidDataException::class);
+        $this->expectExceptionMessage('Invalid amount specified');
+
+        (new MoneyNormalizer())->$method('100', true);
+    }
+
+    /**
+     * @return array[]
+     */
+    public function mapFromCentsAndMinorUnitsRejectsABooleanCurrencyProvider()
+    {
+        return [
+            'cents' => ['mapFromCents'],
+            'minor units' => ['mapFromMinorUnits'],
+        ];
     }
 }

@@ -226,6 +226,14 @@ class Money implements MoneyInterface
         if ($amount === '' || $amount === null) {
             $this->amount = null;
         } else {
+            $amount = InputGuard::castStringable($amount);
+            if (is_bool($amount) || !is_scalar($amount)) {
+                throw new MoneyException('Amount must be a number, ' . gettype($amount) . ' given');
+            }
+            if (is_float($amount) && is_finite($amount)) {
+                $amount = self::floatToExactDecimal($amount, 'amount');
+            }
+
             $amount = str_replace(',', '.', $amount);
             if (substr_count($amount, '.') > 1) {
                 throw new MoneyException('Invalid amount: ' . InputGuard::escapeForMessage($amount));
@@ -235,7 +243,7 @@ class Money implements MoneyInterface
                 throw new MoneyException('Amount has invalid chars: ' . InputGuard::escapeForMessage($amount));
             }
 
-            $amount = preg_replace('/^([-+]?)0+(\d)/', '$1$2', $amount);
+            $amount = self::withoutRedundantSign(preg_replace('/^([-+]?)0+(\d)/', '$1$2', $amount));
 
             $this->amount = $amount != ''
                 ? $amount
@@ -261,7 +269,8 @@ class Money implements MoneyInterface
      */
     protected function setAmountInCents($amountInCents)
     {
-        if (!preg_match(InputGuard::INTEGER_PATTERN, $amountInCents)) {
+        $amountInCents = InputGuard::castStringable($amountInCents);
+        if (!self::isIntegerString($amountInCents)) {
             throw new MoneyException('Amount must be integer');
         }
 
@@ -310,7 +319,8 @@ class Money implements MoneyInterface
      */
     protected function setAmountInMinorUnits($amountInMinorUnits = null, $currency = null)
     {
-        if (!preg_match(InputGuard::INTEGER_PATTERN, $amountInMinorUnits)) {
+        $amountInMinorUnits = InputGuard::castStringable($amountInMinorUnits);
+        if (!self::isIntegerString($amountInMinorUnits)) {
             throw new MoneyException('Amount must be integer');
         }
         $fraction = static::getFraction($currency);
@@ -397,7 +407,7 @@ class Money implements MoneyInterface
      */
     public function setCurrency($currency)
     {
-        $currency = strtoupper($currency);
+        $currency = self::normalizeCurrency($currency);
 
         if (!isset(static::$fractions[$currency])) {
             throw new MoneyException(sprintf('Unsupported currency: %s', InputGuard::escapeForMessage($currency)));
@@ -794,7 +804,7 @@ class Money implements MoneyInterface
      */
     static public function getFraction($currency)
     {
-        $currency = strtoupper($currency);
+        $currency = self::normalizeCurrency($currency);
         if (!isset(static::$fractions[$currency])) {
             throw new MoneyException(sprintf('Unsupported currency: %s', InputGuard::escapeForMessage($currency)));
         }
@@ -814,6 +824,10 @@ class Money implements MoneyInterface
      */
     static public function createFromNoDelimiterAmount($amount, $currency, $fraction = 2)
     {
+        $amount = InputGuard::castStringable($amount);
+        if (is_bool($amount) || ($amount !== null && !is_scalar($amount))) {
+            throw new MoneyException('Amount must be a number, ' . gettype($amount) . ' given');
+        }
         $amount = (string)$amount;
         if ($amount !== '' && !preg_match(InputGuard::SIGNED_INTEGER_PATTERN, $amount)) {
             throw new MoneyException('Invalid amount without delimiter: ' . InputGuard::escapeForMessage($amount));
@@ -978,15 +992,7 @@ class Money implements MoneyInterface
             return '0';
         }
         if (is_float($operand)) {
-            if (!is_finite($operand)) {
-                throw new MoneyException(sprintf('Invalid %s: %s', $name, var_export($operand, true)));
-            }
-            $decimal = self::floatToDecimalString($operand);
-            if (abs($operand) >= 1 && stripos((string)$operand, 'e') !== false && (float)$decimal !== $operand) {
-                throw new MoneyException(sprintf('Invalid %s: %s', $name, var_export($operand, true)));
-            }
-
-            return $decimal;
+            return self::floatToExactDecimal($operand, $name);
         }
         $isScalar = is_scalar($operand);
         if (!$isScalar || !preg_match(InputGuard::OPERAND_PATTERN, (string)$operand)) {
@@ -998,6 +1004,66 @@ class Money implements MoneyInterface
         }
 
         return (string)$operand;
+    }
+
+    /**
+     * @param float $value
+     * @param string $name
+     *
+     * @return string
+     *
+     * @throws MoneyException
+     */
+    private static function floatToExactDecimal($value, $name)
+    {
+        if (!is_finite($value)) {
+            throw new MoneyException(sprintf('Invalid %s: %s', $name, var_export($value, true)));
+        }
+        $decimal = self::floatToDecimalString($value);
+        if (abs($value) >= 1 && stripos((string)$value, 'e') !== false && (float)$decimal !== $value) {
+            throw new MoneyException(sprintf('Invalid %s: %s', $name, var_export($value, true)));
+        }
+
+        return $decimal;
+    }
+
+    /**
+     * @param string $amount
+     *
+     * @return string
+     */
+    private static function withoutRedundantSign($amount)
+    {
+        $amount = ltrim($amount, '+');
+
+        return preg_match('/^-0(\.0+)?\z/', $amount) ? substr($amount, 1) : $amount;
+    }
+
+    /**
+     * @param mixed $value
+     *
+     * @return bool
+     */
+    private static function isIntegerString($value)
+    {
+        return is_scalar($value) && !is_bool($value) && preg_match(InputGuard::INTEGER_PATTERN, (string)$value) === 1;
+    }
+
+    /**
+     * @param mixed $currency
+     *
+     * @return string
+     *
+     * @throws MoneyException
+     */
+    private static function normalizeCurrency($currency)
+    {
+        $currency = InputGuard::castStringable($currency);
+        if (is_bool($currency) || ($currency !== null && !is_scalar($currency))) {
+            throw new MoneyException('Unsupported currency: ' . gettype($currency));
+        }
+
+        return strtoupper((string)$currency);
     }
 
     /**
