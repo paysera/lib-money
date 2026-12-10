@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## 2.12.1 - 2026-12-10
+### Fixed
+- `CurrencyIsoNumber::getCurrencyCode()` and `getCurrencyNumber()` escape ASCII control characters and backslashes in the rejected number or code, as `Money` does since 2.12.0, so a line feed can no longer split a log line. Ordinary input is reported as before
+- `Money::createFromNoDelimiterAmount()` escapes a rejected fraction once: `"\\0"` is reported as `'\\0'` instead of `'\\\\0'`, and a quote is no longer escaped: `"a'b"` is reported as `'a'b'`
+
+### Changed
+- The `@internal` constants `Money::INTEGER_PATTERN`, `SIGNED_INTEGER_PATTERN`, `SIGNED_DECIMAL_PATTERN`, `DECIMAL_PATTERN` and `OPERAND_PATTERN` and the `@internal` method `Money::castStringable()`, all added in 2.12.0, are removed from `Money`
+- No amount changes: every input that 2.12.0 turned into an amount gives the same amount
+
+### Upgrading from 2.4 to 2.11
+- This release also brings every change of 2.12.0, listed below. Among them: an amount or operand ending in a line feed is rejected, `mul()` and `div()` reject an operand that is not a number, `Money::createFromNoDelimiterAmount()` with a fraction of `0` or `null` keeps every digit, and `MoneyFactory::create()` rejects a boolean amount
+- `Money` accepts the currencies added since: `SSP` since 2.10.0 and `MRU` since 2.6.0. Code that relies on `Money` rejecting them has to check the currency itself
+
 ## 2.12.0 - 2026-11-09
 ### Fixed
 - An amount or operand ending in a line feed is now rejected instead of silently becoming `0`. `"12.34\n"` and `"1234\n"` used to pass validation and then count as `0` in bcmath on PHP 7, or throw `ValueError` on PHP 8; `Money::createFromNoDelimiterAmount("1234\n")` counted the line feed as a digit and gave `123.4\n`, a tenth of the amount. Affected public entry points:

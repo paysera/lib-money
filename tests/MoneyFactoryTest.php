@@ -96,6 +96,99 @@ class MoneyFactoryTest extends TestCase
         ];
     }
 
+    /**
+     * @param mixed $amountInCents
+     *
+     * @dataProvider malformedDecimalCentsProvider
+     */
+    public function testCreateFromCentsRejectsAMalformedDecimal($amountInCents)
+    {
+        $this->expectException(InvalidNumberException::class);
+        $this->expectExceptionMessage('Amount in cents must be a number');
+
+        $this->createFactory()->createFromCents($amountInCents, 'EUR');
+    }
+
+    /**
+     * @return array[]
+     */
+    public function malformedDecimalCentsProvider()
+    {
+        return [
+            'trailing dot' => ['1.'],
+            'leading dot' => ['.5'],
+            'sign only' => ['-'],
+            'two dots' => ['1.5.'],
+            'comma' => ['1,5'],
+            'scientific notation' => ['1e3'],
+            'full-width digit' => ['５'],
+            'stringable trailing dot' => [new StringableOperand('1.')],
+            'stringable sign only' => [new StringableOperand('-')],
+            'stringable leading space' => [new StringableOperand(' 5')],
+            'stringable plus sign' => [new StringableOperand('+5')],
+        ];
+    }
+
+    /**
+     * @param mixed $amountInCents
+     *
+     * @dataProvider decimalCentsEdgeProvider
+     */
+    public function testCreateFromCentsKeepsAmountOnEdgeInput($amountInCents, string $currency, string $expected)
+    {
+        $money = $this->createFactory()->createFromCents($amountInCents, $currency);
+
+        $this->assertSame($expected, $money->getAmount());
+        $this->assertSame($currency, $money->getCurrency());
+    }
+
+    /**
+     * @return array[]
+     */
+    public function decimalCentsEdgeProvider()
+    {
+        return [
+            'leading zeros' => ['007', 'EUR', '0.070000'],
+            'stringable leading zeros with decimals' => [new StringableOperand('0001050.00'), 'EUR', '10.500000'],
+            'stringable negative fraction' => [new StringableOperand('-12.5'), 'EUR', '-0.125000'],
+            'stringable negative fraction below one' => [new StringableOperand('-0.5'), 'JPY', '-0.005000'],
+            '30 digits' => [
+                '123456789012345678901234567890',
+                'EUR',
+                '1234567890123456789012345678.900000',
+            ],
+            'stringable 20 digits with decimals' => [
+                new StringableOperand('12345678901234567890.123'),
+                'JPY',
+                '123456789012345678.901230',
+            ],
+        ];
+    }
+
+    /**
+     * @param mixed $amount
+     *
+     * @dataProvider stringableAmountProvider
+     */
+    public function testCreateKeepsAStringableAmount($amount, string $expected)
+    {
+        $money = $this->createFactory()->create($amount, new StringableOperand('usd'));
+
+        $this->assertSame($expected, $money->getAmount());
+        $this->assertSame('USD', $money->getCurrency());
+    }
+
+    /**
+     * @return array[]
+     */
+    public function stringableAmountProvider()
+    {
+        return [
+            'leading zeros' => [new StringableOperand('0010.50'), '10.50'],
+            'negative with leading zeros' => [new StringableOperand('-0010.50'), '-10.50'],
+        ];
+    }
+
     public function testCreateReportsAnInvalidAmountWithMoneyException()
     {
         $this->expectException(MoneyException::class);

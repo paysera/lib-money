@@ -2,6 +2,7 @@
 
 namespace Evp\Component\Money;
 
+use Evp\Component\Money\Internal\InputGuard;
 use Maba\Component\Math\Exception\InvalidNumberException;
 use Maba\Component\Math\MathInterface as MabaMathInterface;
 use Maba\Component\Monetary\Exception\InvalidAmountException;
@@ -32,8 +33,8 @@ class MoneyFactory implements MoneyFactoryInterface
      */
     public function create($amount, $currency)
     {
-        $amount = Money::castStringable($amount);
-        $currency = Money::castStringable($currency);
+        $amount = InputGuard::castStringable($amount);
+        $currency = InputGuard::castStringable($currency);
         if ($amount !== null && (!is_scalar($amount) || is_bool($amount))) {
             throw new MoneyException('Amount must be a number, ' . gettype($amount) . ' given');
         }
@@ -74,11 +75,11 @@ class MoneyFactory implements MoneyFactoryInterface
      */
     public function createFromCents($amountInCents, $currency)
     {
-        $amountInCents = Money::castStringable($amountInCents);
+        $amountInCents = InputGuard::castStringable($amountInCents);
         if (
             !is_scalar($amountInCents)
             || is_bool($amountInCents)
-            || !preg_match(Money::DECIMAL_PATTERN, (string)$amountInCents)
+            || !preg_match(InputGuard::DECIMAL_PATTERN, (string)$amountInCents)
         ) {
             throw new InvalidNumberException('Amount in cents must be a number');
         }

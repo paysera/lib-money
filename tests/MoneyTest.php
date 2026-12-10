@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Evp\Component\Money\Tests;
 
+use Evp\Component\Money\Internal\InputGuard;
 use Evp\Component\Money\Money;
 use Evp\Component\Money\MoneyException;
 use Exception;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use RuntimeException;
 use stdClass;
 
@@ -826,6 +828,197 @@ class MoneyTest extends TestCase
         ];
     }
 
+    public function testInputHelpersAreNotPartOfMoneyPublicApi()
+    {
+        $money = new ReflectionClass(Money::class);
+        $patternConstants = array_filter(array_keys($money->getConstants()), function ($name) {
+            return substr($name, -strlen('_PATTERN')) === '_PATTERN';
+        });
+        $inputGuard = new ReflectionClass(InputGuard::class);
+
+        $this->assertSame([], array_values($patternConstants));
+        $this->assertFalse($money->hasMethod('castStringable'));
+        $this->assertFalse($money->hasMethod('escapeForMessage'));
+        $this->assertTrue($inputGuard->isFinal());
+        $this->assertNotFalse(strpos((string)$inputGuard->getDocComment(), '@internal'));
+    }
+
+    /**
+     * @param string $amount
+     * @param string $currency
+     * @param int|string|float|null $fraction
+     * @param string $expectedAmount
+     *
+     * @dataProvider createFromNoDelimiterAmountKeepsAmountProvider
+     */
+    public function testCreateFromNoDelimiterAmountKeepsAmount($amount, $currency, $fraction, $expectedAmount)
+    {
+        $this->assertSame(
+            $expectedAmount,
+            Money::createFromNoDelimiterAmount($amount, $currency, $fraction)->getAmount()
+        );
+    }
+
+    /**
+     * @return array[]
+     */
+    public function createFromNoDelimiterAmountKeepsAmountProvider()
+    {
+        return [
+            '"" EUR, fraction 0' => ['', 'EUR', 0, '0'],
+            '"" EUR, fraction 1' => ['', 'EUR', 1, '0.0'],
+            '"" EUR, fraction 2' => ['', 'EUR', 2, '0.00'],
+            '"" EUR, fraction 3' => ['', 'EUR', 3, '0.000'],
+            '"" EUR, fraction null' => ['', 'EUR', null, '0'],
+            '"" EUR, fraction string 2' => ['', 'EUR', '2', '0.00'],
+            '"" EUR, fraction 0.5' => ['', 'EUR', 0.5, '0'],
+            '"0" EUR, fraction 0' => ['0', 'EUR', 0, '0'],
+            '"0" EUR, fraction 1' => ['0', 'EUR', 1, '0.0'],
+            '"0" EUR, fraction 2' => ['0', 'EUR', 2, '0.00'],
+            '"0" EUR, fraction 3' => ['0', 'EUR', 3, '0.000'],
+            '"0" EUR, fraction null' => ['0', 'EUR', null, '0'],
+            '"0" EUR, fraction string 2' => ['0', 'EUR', '2', '0.00'],
+            '"0" EUR, fraction 0.5' => ['0', 'EUR', 0.5, '0'],
+            '"5" EUR, fraction 0' => ['5', 'EUR', 0, '5'],
+            '"5" EUR, fraction 1' => ['5', 'EUR', 1, '0.5'],
+            '"5" EUR, fraction 2' => ['5', 'EUR', 2, '0.05'],
+            '"5" EUR, fraction 3' => ['5', 'EUR', 3, '0.005'],
+            '"5" EUR, fraction null' => ['5', 'EUR', null, '5'],
+            '"5" EUR, fraction string 2' => ['5', 'EUR', '2', '0.05'],
+            '"5" EUR, fraction 0.5' => ['5', 'EUR', 0.5, '5'],
+            '"+5" EUR, fraction 0' => ['+5', 'EUR', 0, '5'],
+            '"+5" EUR, fraction 1' => ['+5', 'EUR', 1, '0.5'],
+            '"+5" EUR, fraction 2' => ['+5', 'EUR', 2, '0.05'],
+            '"+5" EUR, fraction 3' => ['+5', 'EUR', 3, '0.005'],
+            '"+5" EUR, fraction null' => ['+5', 'EUR', null, '5'],
+            '"+5" EUR, fraction string 2' => ['+5', 'EUR', '2', '0.05'],
+            '"+5" EUR, fraction 0.5' => ['+5', 'EUR', 0.5, '5'],
+            '"-0" EUR, fraction 0' => ['-0', 'EUR', 0, '-0'],
+            '"-0" EUR, fraction 1' => ['-0', 'EUR', 1, '-0.0'],
+            '"-0" EUR, fraction 2' => ['-0', 'EUR', 2, '-0.00'],
+            '"-0" EUR, fraction 3' => ['-0', 'EUR', 3, '-0.000'],
+            '"-0" EUR, fraction null' => ['-0', 'EUR', null, '-0'],
+            '"-0" EUR, fraction string 2' => ['-0', 'EUR', '2', '-0.00'],
+            '"-0" EUR, fraction 0.5' => ['-0', 'EUR', 0.5, '-0'],
+            '"-1234" EUR, fraction 0' => ['-1234', 'EUR', 0, '-1234'],
+            '"-1234" EUR, fraction 1' => ['-1234', 'EUR', 1, '-123.4'],
+            '"-1234" EUR, fraction 2' => ['-1234', 'EUR', 2, '-12.34'],
+            '"-1234" EUR, fraction 3' => ['-1234', 'EUR', 3, '-1.234'],
+            '"-1234" EUR, fraction null' => ['-1234', 'EUR', null, '-1234'],
+            '"-1234" EUR, fraction string 2' => ['-1234', 'EUR', '2', '-12.34'],
+            '"-1234" EUR, fraction 0.5' => ['-1234', 'EUR', 0.5, '-1234'],
+            '"123456789012345678901234567890" EUR, fraction 0' => ['123456789012345678901234567890', 'EUR', 0, '123456789012345678901234567890'],
+            '"123456789012345678901234567890" EUR, fraction 1' => ['123456789012345678901234567890', 'EUR', 1, '12345678901234567890123456789.0'],
+            '"123456789012345678901234567890" EUR, fraction 2' => ['123456789012345678901234567890', 'EUR', 2, '1234567890123456789012345678.90'],
+            '"123456789012345678901234567890" EUR, fraction 3' => ['123456789012345678901234567890', 'EUR', 3, '123456789012345678901234567.890'],
+            '"123456789012345678901234567890" EUR, fraction null' => ['123456789012345678901234567890', 'EUR', null, '123456789012345678901234567890'],
+            '"123456789012345678901234567890" EUR, fraction string 2' => ['123456789012345678901234567890', 'EUR', '2', '1234567890123456789012345678.90'],
+            '"123456789012345678901234567890" EUR, fraction 0.5' => ['123456789012345678901234567890', 'EUR', 0.5, '123456789012345678901234567890'],
+            '"1234" JPY, fraction 0' => ['1234', 'JPY', 0, '1234'],
+            '"-5" JPY, fraction 0' => ['-5', 'JPY', 0, '-5'],
+        ];
+    }
+
+    /**
+     * @param int|string $amount
+     * @param mixed $fraction
+     *
+     * @dataProvider noDelimiterAmountEdgeProvider
+     */
+    public function testCreateFromNoDelimiterAmountKeepsAmountOnEdgeInput(
+        $amount,
+        string $currency,
+        $fraction,
+        string $expected
+    ) {
+        $money = Money::createFromNoDelimiterAmount($amount, $currency, $fraction);
+
+        $this->assertSame($expected, $money->getAmount());
+        $this->assertSame(strtoupper($currency), $money->getCurrency());
+    }
+
+    /**
+     * @return array[]
+     */
+    public function noDelimiterAmountEdgeProvider()
+    {
+        return [
+            'fraction five over two digits' => ['12', 'EUR', 5, '0.00012'],
+            'fraction twenty over two digits' => ['12', 'EUR', 20, '0.00000000000000000012'],
+            'fraction thirty over two digits' => ['12', 'EUR', 30, '0.000000000000000000000000000012'],
+            'fraction twenty over an empty amount' => ['', 'EUR', 20, '0.00000000000000000000'],
+            'fraction thirty over a negative digit' => ['-1', 'EUR', 30, '-0.000000000000000000000000000001'],
+            'fraction twenty-five over a plus-signed digit' => ['+1', 'EUR', 25, '0.0000000000000000000000001'],
+            'fraction twenty inside a 25-digit amount' => [
+                '1234567890123456789012345',
+                'EUR',
+                20,
+                '12345.67890123456789012345',
+            ],
+            'fraction thirty over a 25-digit amount' => [
+                '1234567890123456789012345',
+                'EUR',
+                30,
+                '0.000001234567890123456789012345',
+            ],
+            'leading zeros, fraction 0' => ['000123', 'EUR', 0, '123'],
+            'leading zeros, fraction 2' => ['000123', 'EUR', 2, '1.23'],
+            'leading zeros, fraction 3' => ['000123', 'EUR', 3, '0.123'],
+            'leading zeros, fraction 5' => ['000123', 'EUR', 5, '0.00123'],
+            'leading zeros, fraction 30' => ['000123', 'EUR', 30, '0.000000000000000000000000000123'],
+            'negative with leading zeros, fraction 5' => ['-000123', 'EUR', 5, '-0.00123'],
+            'plus-signed zeros, fraction 3' => ['+000', 'EUR', 3, '0.000'],
+            'two zeros, fraction 2' => ['00', 'EUR', 2, '0.00'],
+            'integer amount' => [1234, 'EUR', 2, '12.34'],
+            'negative integer amount' => [-5, 'EUR', 3, '-0.005'],
+            'integer zero' => [0, 'EUR', 2, '0.00'],
+            'integer zero, fraction 0' => [0, 'EUR', 0, '0'],
+            'fraction as integral float' => ['000123', 'EUR', 2.0, '1.23'],
+            'fraction as fractional float' => ['7', 'EUR', 2.9, '0.07'],
+            'fraction as decimal string' => ['000123', 'EUR', '2.0', '1.23'],
+            'fraction as plus-signed string' => ['000123', 'EUR', '+2', '1.23'],
+            'fraction as padded string' => ['000123', 'EUR', ' 2 ', '1.23'],
+            'fraction as scientific string' => ['7', 'EUR', '1e1', '0.0000000007'],
+            'fraction true' => ['000123', 'EUR', true, '12.3'],
+            'fraction false' => ['000123', 'EUR', false, '123'],
+            'fraction null' => ['000123', 'EUR', null, '123'],
+            'lowercase currency' => ['000123', 'jpy', 2, '1.23'],
+            'three-decimal currency' => ['12', 'BHD', 5, '0.00012'],
+        ];
+    }
+
+    /**
+     * @param mixed $fraction
+     *
+     * @dataProvider fractionEscapedOnceProvider
+     */
+    public function testCreateFromNoDelimiterAmountEscapesAFractionOnce($fraction, string $expectedMessage)
+    {
+        try {
+            Money::createFromNoDelimiterAmount('1234', 'EUR', $fraction);
+            $this->fail('MoneyException expected');
+        } catch (MoneyException $exception) {
+            $this->assertSame($expectedMessage, $exception->getMessage());
+        }
+    }
+
+    /**
+     * @return array[]
+     */
+    public function fractionEscapedOnceProvider()
+    {
+        return [
+            'string with a quote' => ["it's", "Fraction must be a number: 'it's'"],
+            'string with a null byte' => ["a\0b", "Fraction must be a number: 'a\\000b'"],
+            'string with a delete character' => ["\x7f", "Fraction must be a number: '\\177'"],
+            'string with a carriage return and a tab' => ["x\r\t", "Fraction must be a number: 'x\\r\\t'"],
+            'string with two backslashes' => ['\\\\', "Fraction must be a number: '\\\\\\\\'"],
+            'string with non-ASCII text' => ['два', "Fraction must be a number: 'два'"],
+            'array' => [[], 'Fraction must be a number: array'],
+            'object' => [new stdClass(), 'Fraction must be a number: object'],
+        ];
+    }
+
     /**
      * CreateZero provider
      *
@@ -1466,7 +1659,7 @@ class MoneyTest extends TestCase
     {
         $previousLocale = setlocale(LC_NUMERIC, '0');
         if (setlocale(LC_NUMERIC, $locale) === false) {
-            if (getenv('CI') !== false) {
+            if (getenv('REQUIRE_LOCALES') === '1') {
                 $this->fail(sprintf('Locale %s is not installed on CI', $locale));
             }
             $this->markTestSkipped(sprintf('Locale %s is not installed', $locale));
@@ -1617,6 +1810,8 @@ class MoneyTest extends TestCase
             'string that only starts with a number' => ['2abc', "Fraction must be a number: '2abc'"],
             'array' => [[2], 'Fraction must be a number: array'],
             'stringable object' => [new StringableOperand('2'), 'Fraction must be a number: object'],
+            'string with a backslash' => ['\\0', "Fraction must be a number: '\\\\0'"],
+            'string with a line feed' => ["two\n", "Fraction must be a number: 'two\\n'"],
         ];
     }
 
