@@ -106,9 +106,21 @@ class BcMath implements MathInterface
      */
     public function round($operand, $precision = 0)
     {
-        return ($this->comp($operand, 0) >= 0)
+        return (bccomp($operand, '0', $this->getComparisonScale($operand)) >= 0)
             ? bcadd($operand, '0.' . str_repeat('0', $precision) . '5', $precision)
             : bcsub($operand, '0.' . str_repeat('0', $precision) . '5', $precision);
+    }
+
+    /**
+     * @param string $operand
+     *
+     * @return int
+     */
+    private function getComparisonScale($operand)
+    {
+        $point = strpos((string)$operand, '.');
+
+        return $point === false ? $this->scale : max($this->scale, strlen((string)$operand) - $point - 1);
     }
 
     /**
