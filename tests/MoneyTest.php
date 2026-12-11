@@ -317,6 +317,11 @@ class MoneyTest extends TestCase
         $this->assertEquals($expected, $operandOne->round());
     }
 
+    public function testRoundRoundsANegativeAmountBelowTheScaleAwayFromZero()
+    {
+        $this->assertSame('-0.000001', (new Money('-0.0000006', 'EUR'))->round(6)->getAmount());
+    }
+
     /**
      * Test getAsString
      *
@@ -487,6 +492,16 @@ class MoneyTest extends TestCase
             [new Money('-0.5', 'EUR'), '-0.5', new Money('0.25', 'EUR')],
             [new Money('-0.5', 'RUB'), '0', new Money('0', 'RUB')],
             [new Money('-0', 'USD'), '0', new Money('0', 'USD')],
+            'negative product below one millionth' => [
+                new Money('0.6', 'EUR'),
+                '-0.000001',
+                new Money('-0.000001', 'EUR'),
+            ],
+            'positive product below one millionth' => [
+                new Money('0.6', 'EUR'),
+                '0.000001',
+                new Money('0.000001', 'EUR'),
+            ],
         ];
     }
 
@@ -506,6 +521,11 @@ class MoneyTest extends TestCase
             [new Money('-1', 'RUB'), '1', new Money('-1', 'RUB')],
             [new Money('0.5', 'EUR'), '0.5', new Money('1', 'EUR')],
             [new Money('-0.5', 'EUR'), '-0.5', new Money('1', 'EUR')],
+            'negative quotient below one millionth' => [
+                new Money('-0.000006', 'EUR'),
+                '10',
+                new Money('-0.000001', 'EUR'),
+            ],
         ];
     }
 

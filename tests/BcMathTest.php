@@ -266,6 +266,89 @@ class BcMathTest extends TestCase
             ['10.000055565', 8, '10.00005557'],
             ['0', 0, '0'],
             ['0', 8, '0'],
+            'negative below the scale, above half a unit' => ['-0.0000006', 6, '-0.000001'],
+            'negative below the scale, at half a unit' => ['-0.0000005', 6, '-0.000001'],
+            'positive below the scale, at half a unit' => ['0.0000005', 6, '0.000001'],
+            'negative below the scale, under half a unit' => ['-0.0000004', 6, '0'],
+        ];
+    }
+
+    public function testRoundRoundsHalfAwayFromZeroForEveryPrecision()
+    {
+        $mismatches = [];
+        foreach ($this->getRoundingSample() as $operand) {
+            for ($precision = 0; $precision <= 8; $precision++) {
+                $actual = $this->math->round($operand, $precision);
+                $expected = $this->roundHalfAwayFromZero($operand, $precision);
+                if (bccomp($actual, $expected, $precision) !== 0) {
+                    $mismatches[] = sprintf('round(%s, %d) = %s, expected %s', $operand, $precision, $actual, $expected);
+                }
+            }
+        }
+
+        $this->assertSame([], $mismatches);
+    }
+
+    /**
+     * @return string[]
+     */
+    private function getRoundingSample()
+    {
+        $sample = ['0', '-0', '-0.0000004', '-0.0000005', '-0.0000006', '-0.000000001', '0.0000005', '-2.5', '2.5'];
+        $state = 7165;
+        for ($index = 0; $index < 300; $index++) {
+            $state = ($state * 1103515245 + 12345) % 2147483648;
+            $digits = (string)$state;
+            $fractionLength = $state % 10;
+            $integerPart = $state % 4 === 0 ? '0' : substr($digits, 0, 1 + $state % 5);
+            $fractionPart = substr(str_repeat('0', ($state >> 4) % 8) . $digits, 0, $fractionLength);
+            $sign = $state % 3 === 0 ? '' : '-';
+            $sample[] = $sign . $integerPart . ($fractionLength > 0 ? '.' . $fractionPart : '');
+        }
+
+        return $sample;
+    }
+
+    /**
+     * @param string $operand
+     * @param int $precision
+     *
+     * @return string
+     */
+    private function roundHalfAwayFromZero($operand, $precision)
+    {
+        $point = strpos($operand, '.');
+        $fractionLength = $point === false ? 0 : strlen($operand) - $point - 1;
+        $magnitude = bcadd(ltrim($operand, '-'), '0.' . str_repeat('0', $precision) . '5', $precision);
+
+        return bccomp($operand, '0', max($fractionLength, 1)) < 0 ? bcsub('0', $magnitude, $precision) : $magnitude;
+    }
+
+    /**
+     * @param int $scale
+     * @param mixed $operand
+     * @param int $precision
+     * @param string $expected
+     *
+     * @dataProvider roundEdgeOperandProvider
+     */
+    public function testRoundEdgeOperand($scale, $operand, $precision, $expected)
+    {
+        $actual = (new BcMath($scale))->round($operand, $precision);
+
+        $this->assertSame(0, bccomp($expected, $actual, 12), sprintf('round() gave %s', $actual));
+    }
+
+    /**
+     * @return array[]
+     */
+    public function roundEdgeOperandProvider()
+    {
+        return [
+            'scale 0 instance, negative below one unit' => [0, '-0.6', 0, '-1'],
+            'negative with trailing zeros' => [6, '-0.00000060', 6, '-0.000001'],
+            'negative zero with decimals stays zero' => [6, '-0.000', 6, '0'],
+            'integer operand without a dot' => [6, -1, 2, '-1.00'],
         ];
     }
 
