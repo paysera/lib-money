@@ -1806,6 +1806,33 @@ class MoneyTest extends TestCase
     }
 
     /**
+     * @param int|string|float $fraction
+     *
+     * @dataProvider fractionAboveTheLargestProvider
+     */
+    public function testCreateFromNoDelimiterAmountRejectsAFractionAboveTheLargest($fraction, string $message)
+    {
+        $this->expectException(MoneyException::class);
+        $this->expectExceptionMessage($message);
+
+        Money::createFromNoDelimiterAmount('1234', 'EUR', $fraction);
+    }
+
+    /**
+     * @return array[]
+     */
+    public function fractionAboveTheLargestProvider()
+    {
+        return [
+            'integer' => [31, 'Fraction is out of range: 31'],
+            'string' => ['31', 'Fraction is out of range: 31'],
+            'float' => [31.0, 'Fraction is out of range: 31'],
+            'largest integer' => [PHP_INT_MAX, 'Fraction is out of range: ' . PHP_INT_MAX],
+            'string with a plus sign' => ['+31', 'Fraction is out of range: +31'],
+        ];
+    }
+
+    /**
      * @param mixed $fraction
      *
      * @dataProvider unusableFractionProvider
@@ -1879,6 +1906,8 @@ class MoneyTest extends TestCase
             'string with a leading zero' => ['1234', 'EUR', '02', '12.34'],
             'fraction longer than the amount' => ['5', 'EUR', 3, '0.005'],
             'fraction above twenty' => ['1', 'EUR', 21, '0.000000000000000000001'],
+            'largest fraction' => ['1', 'EUR', 30, '0.' . str_repeat('0', 29) . '1'],
+            'fractional float just above the largest' => ['1', 'EUR', 30.9, '0.' . str_repeat('0', 29) . '1'],
             'empty amount' => ['', 'EUR', '2', '0.00'],
         ];
     }

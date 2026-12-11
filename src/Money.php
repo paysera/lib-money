@@ -9,6 +9,8 @@ class Money implements MoneyInterface
 {
     const DEFAULT_SCALE = 6;
 
+    const MAX_NO_DELIMITER_FRACTION = 30;
+
     /**
      * Currency fractions
      *
@@ -970,7 +972,7 @@ class Money implements MoneyInterface
         if ($number < 0) {
             throw new MoneyException('Fraction must not be negative: ' . InputGuard::escapeForMessage($fraction));
         }
-        if (is_float($number) && $number >= (float)PHP_INT_MAX) {
+        if ((is_float($number) && $number >= (float)PHP_INT_MAX) || (int)$number > self::MAX_NO_DELIMITER_FRACTION) {
             throw new MoneyException('Fraction is out of range: ' . InputGuard::escapeForMessage($fraction));
         }
 
