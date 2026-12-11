@@ -232,9 +232,6 @@ class Money implements MoneyInterface
             if (is_bool($amount) || !is_scalar($amount)) {
                 throw new MoneyException('Amount must be a number, ' . gettype($amount) . ' given');
             }
-            if (is_float($amount) && is_finite($amount)) {
-                $amount = self::floatToExactDecimal($amount, 'amount');
-            }
 
             $amount = str_replace(',', '.', $amount);
             if (substr_count($amount, '.') > 1) {
@@ -994,7 +991,15 @@ class Money implements MoneyInterface
             return '0';
         }
         if (is_float($operand)) {
-            return self::floatToExactDecimal($operand, $name);
+            if (!is_finite($operand)) {
+                throw new MoneyException(sprintf('Invalid %s: %s', $name, var_export($operand, true)));
+            }
+            $decimal = self::floatToDecimalString($operand);
+            if (abs($operand) >= 1 && stripos((string)$operand, 'e') !== false && (float)$decimal !== $operand) {
+                throw new MoneyException(sprintf('Invalid %s: %s', $name, var_export($operand, true)));
+            }
+
+            return $decimal;
         }
         $isScalar = is_scalar($operand);
         if (!$isScalar || !preg_match(InputGuard::OPERAND_PATTERN, (string)$operand)) {
@@ -1006,27 +1011,6 @@ class Money implements MoneyInterface
         }
 
         return (string)$operand;
-    }
-
-    /**
-     * @param float $value
-     * @param string $name
-     *
-     * @return string
-     *
-     * @throws MoneyException
-     */
-    private static function floatToExactDecimal($value, $name)
-    {
-        if (!is_finite($value)) {
-            throw new MoneyException(sprintf('Invalid %s: %s', $name, var_export($value, true)));
-        }
-        $decimal = self::floatToDecimalString($value);
-        if (abs($value) >= 1 && stripos((string)$value, 'e') !== false && (float)$decimal !== $value) {
-            throw new MoneyException(sprintf('Invalid %s: %s', $name, var_export($value, true)));
-        }
-
-        return $decimal;
     }
 
     /**

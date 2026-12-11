@@ -1310,9 +1310,6 @@ class MoneyTest extends TestCase
             'float' => [12.5, '12.5'],
             'small float' => [0.1, '0.1'],
             'float sum printed with the default precision' => [0.1 + 0.2, '0.3'],
-            'float in scientific notation below one' => [0.00001, '0.00001'],
-            'negative float in scientific notation' => [-3.5E-5, '-0.000035'],
-            'exact float in scientific notation' => [1.0E+15, '1000000000000000'],
             'negative zero float' => [-0.0, '0'],
             'float with more digits than the default precision' => [999999999.999999, '1000000000'],
         ];
@@ -2387,9 +2384,9 @@ class MoneyTest extends TestCase
     }
 
     /**
-     * @dataProvider rejectsAFloatThatCannotBeWrittenExactlyProvider
+     * @dataProvider rejectsAFloatItCannotWriteAsADecimalProvider
      */
-    public function testRejectsAFloatThatCannotBeWrittenExactly(float $amount, string $message)
+    public function testRejectsAFloatItCannotWriteAsADecimal(float $amount, string $message)
     {
         $this->expectException(MoneyException::class);
         $this->expectExceptionMessage($message);
@@ -2400,10 +2397,11 @@ class MoneyTest extends TestCase
     /**
      * @return array[]
      */
-    public function rejectsAFloatThatCannotBeWrittenExactlyProvider()
+    public function rejectsAFloatItCannotWriteAsADecimalProvider()
     {
         return [
-            'more integer digits than the default precision' => [123456789012345.0, 'Invalid amount: 123456789012345.0'],
+            'float of at least 1e14' => [1.0E+14, 'Amount has invalid chars: 1.0E+14'],
+            'float below 1e-4' => [0.00001, 'Amount has invalid chars: 1.0E-5'],
             'infinity' => [INF, 'Amount has invalid chars: INF'],
             'negative infinity' => [-INF, 'Amount has invalid chars: -INF'],
             'not a number' => [NAN, 'Amount has invalid chars: NAN'],
@@ -2584,21 +2582,6 @@ class MoneyTest extends TestCase
             'precision 17' => ['17', 0.1, '0.10000000000000001'],
             'precision 10' => ['10', 0.1 + 0.2, '0.3'],
         ];
-    }
-
-    public function testRejectsAnInexactFloatUnderAnotherPrecision()
-    {
-        $previous = ini_get('precision');
-        ini_set('precision', '10');
-        try {
-            $message = $this->getMoneyExceptionMessage(function () {
-                return new Money(99999999999999.0, 'EUR');
-            });
-        } finally {
-            ini_set('precision', $previous);
-        }
-
-        $this->assertSame('Invalid amount: 99999999999999.0', $message);
     }
 
     /**

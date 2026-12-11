@@ -81,10 +81,7 @@ class MoneyNormalizerTest extends TestCase
             'boolean true' => [['amount' => true, 'currency' => 'EUR'], 'Invalid amount specified'],
             'array amount' => [['amount' => [1], 'currency' => 'EUR'], 'Invalid amount specified'],
             'array currency' => [['amount' => '1', 'currency' => ['EUR']], 'Invalid amount specified'],
-            'float below the smallest unit of the currency' => [
-                ['amount' => 0.00001, 'currency' => 'EUR'],
-                'Too small fraction for the amount specified',
-            ],
+            'float in scientific notation' => [['amount' => 0.00001, 'currency' => 'EUR'], 'Invalid amount specified'],
         ];
     }
 
@@ -238,7 +235,6 @@ class MoneyNormalizerTest extends TestCase
                 '5',
                 'EUR',
             ],
-            'exact float in scientific notation' => [['amount' => 1.0E+15, 'currency' => 'EUR'], '1000000000000000', 'EUR'],
         ];
     }
 
