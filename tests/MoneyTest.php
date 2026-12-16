@@ -317,6 +317,11 @@ class MoneyTest extends TestCase
         $this->assertEquals($expected, $operandOne->round());
     }
 
+    public function testRoundRoundsANegativeAmountBelowTheScaleAwayFromZero()
+    {
+        $this->assertSame('-0.000001', (new Money('-0.0000006', 'EUR'))->round(6)->getAmount());
+    }
+
     /**
      * Test getAsString
      *
@@ -487,6 +492,16 @@ class MoneyTest extends TestCase
             [new Money('-0.5', 'EUR'), '-0.5', new Money('0.25', 'EUR')],
             [new Money('-0.5', 'RUB'), '0', new Money('0', 'RUB')],
             [new Money('-0', 'USD'), '0', new Money('0', 'USD')],
+            'negative product below one millionth' => [
+                new Money('0.6', 'EUR'),
+                '-0.000001',
+                new Money('-0.000001', 'EUR'),
+            ],
+            'positive product below one millionth' => [
+                new Money('0.6', 'EUR'),
+                '0.000001',
+                new Money('0.000001', 'EUR'),
+            ],
         ];
     }
 
@@ -506,6 +521,11 @@ class MoneyTest extends TestCase
             [new Money('-1', 'RUB'), '1', new Money('-1', 'RUB')],
             [new Money('0.5', 'EUR'), '0.5', new Money('1', 'EUR')],
             [new Money('-0.5', 'EUR'), '-0.5', new Money('1', 'EUR')],
+            'negative quotient below one millionth' => [
+                new Money('-0.000006', 'EUR'),
+                '10',
+                new Money('-0.000001', 'EUR'),
+            ],
         ];
     }
 
@@ -704,6 +724,8 @@ class MoneyTest extends TestCase
             [new Money('-1', 'EUR'), new Money('1', 'EUR')],
             [new Money('-1.9910', 'EUR'), new Money('1.991', 'EUR')],
             [new Money('0', 'EUR'), new Money('0', 'EUR')],
+            [new Money('+5', 'EUR'), new Money('-5', 'EUR')],
+            [new Money('-0.00', 'EUR'), new Money('0.00', 'EUR')],
         ];
     }
 
@@ -893,13 +915,13 @@ class MoneyTest extends TestCase
             '"+5" EUR, fraction null' => ['+5', 'EUR', null, '5'],
             '"+5" EUR, fraction string 2' => ['+5', 'EUR', '2', '0.05'],
             '"+5" EUR, fraction 0.5' => ['+5', 'EUR', 0.5, '5'],
-            '"-0" EUR, fraction 0' => ['-0', 'EUR', 0, '-0'],
-            '"-0" EUR, fraction 1' => ['-0', 'EUR', 1, '-0.0'],
-            '"-0" EUR, fraction 2' => ['-0', 'EUR', 2, '-0.00'],
-            '"-0" EUR, fraction 3' => ['-0', 'EUR', 3, '-0.000'],
-            '"-0" EUR, fraction null' => ['-0', 'EUR', null, '-0'],
-            '"-0" EUR, fraction string 2' => ['-0', 'EUR', '2', '-0.00'],
-            '"-0" EUR, fraction 0.5' => ['-0', 'EUR', 0.5, '-0'],
+            '"-0" EUR, fraction 0' => ['-0', 'EUR', 0, '0'],
+            '"-0" EUR, fraction 1' => ['-0', 'EUR', 1, '0.0'],
+            '"-0" EUR, fraction 2' => ['-0', 'EUR', 2, '0.00'],
+            '"-0" EUR, fraction 3' => ['-0', 'EUR', 3, '0.000'],
+            '"-0" EUR, fraction null' => ['-0', 'EUR', null, '0'],
+            '"-0" EUR, fraction string 2' => ['-0', 'EUR', '2', '0.00'],
+            '"-0" EUR, fraction 0.5' => ['-0', 'EUR', 0.5, '0'],
             '"-1234" EUR, fraction 0' => ['-1234', 'EUR', 0, '-1234'],
             '"-1234" EUR, fraction 1' => ['-1234', 'EUR', 1, '-123.4'],
             '"-1234" EUR, fraction 2' => ['-1234', 'EUR', 2, '-12.34'],
@@ -1041,18 +1063,13 @@ class MoneyTest extends TestCase
     {
         return [
             ['0', 'EUR'],
-            ['-0', 'EUR'],
-            ['+0', 'EUR'],
-            ['-0.000', 'EUR'],
-            ['+0.000', 'EUR'],
+            ['0.000', 'EUR'],
             ['0.123', 'EUR'],
-            ['-0', 'EUR'],
-            ['+0', 'EUR'],
+            ['-0.123', 'EUR'],
             ['123.991', 'EUR'],
             ['12.21', 'EUR'],
             ['12', 'EUR'],
             ['-12', 'EUR'],
-            ['+12', 'EUR'],
             ['12.000000', 'EUR'],
         ];
     }
@@ -1292,6 +1309,9 @@ class MoneyTest extends TestCase
             'zero' => [0, '0'],
             'float' => [12.5, '12.5'],
             'small float' => [0.1, '0.1'],
+            'float sum printed with the default precision' => [0.1 + 0.2, '0.3'],
+            'negative zero float' => [-0.0, '0'],
+            'float with more digits than the default precision' => [999999999.999999, '1000000000'],
         ];
     }
 
@@ -1783,6 +1803,33 @@ class MoneyTest extends TestCase
     }
 
     /**
+     * @param int|string|float $fraction
+     *
+     * @dataProvider fractionAboveTheLargestProvider
+     */
+    public function testCreateFromNoDelimiterAmountRejectsAFractionAboveTheLargest($fraction, string $message)
+    {
+        $this->expectException(MoneyException::class);
+        $this->expectExceptionMessage($message);
+
+        Money::createFromNoDelimiterAmount('1234', 'EUR', $fraction);
+    }
+
+    /**
+     * @return array[]
+     */
+    public function fractionAboveTheLargestProvider()
+    {
+        return [
+            'integer' => [31, 'Fraction is out of range: 31'],
+            'string' => ['31', 'Fraction is out of range: 31'],
+            'float' => [31.0, 'Fraction is out of range: 31'],
+            'largest integer' => [PHP_INT_MAX, 'Fraction is out of range: ' . PHP_INT_MAX],
+            'string with a plus sign' => ['+31', 'Fraction is out of range: +31'],
+        ];
+    }
+
+    /**
      * @param mixed $fraction
      *
      * @dataProvider unusableFractionProvider
@@ -1856,6 +1903,8 @@ class MoneyTest extends TestCase
             'string with a leading zero' => ['1234', 'EUR', '02', '12.34'],
             'fraction longer than the amount' => ['5', 'EUR', 3, '0.005'],
             'fraction above twenty' => ['1', 'EUR', 21, '0.000000000000000000001'],
+            'largest fraction' => ['1', 'EUR', 30, '0.' . str_repeat('0', 29) . '1'],
+            'fractional float just above the largest' => ['1', 'EUR', 30.9, '0.' . str_repeat('0', 29) . '1'],
             'empty amount' => ['', 'EUR', '2', '0.00'],
         ];
     }
@@ -2166,5 +2215,410 @@ class MoneyTest extends TestCase
 
         $this->assertEquals(new Money('1200.000000', 'EUR'), unserialize($stored));
         $this->assertSame($stored, serialize(new Money('1200.000000', 'EUR')));
+    }
+
+    /**
+     * @dataProvider storesTheAmountWithoutRedundantSignProvider
+     */
+    public function testStoresTheAmountWithoutRedundantSign(string $amount, string $expected)
+    {
+        $money = new Money($amount, 'EUR');
+
+        $this->assertSame($expected, $money->getAmount());
+        $this->assertFalse($money->isNegative());
+    }
+
+    /**
+     * @return array[]
+     */
+    public function storesTheAmountWithoutRedundantSignProvider()
+    {
+        return [
+            'plus sign' => ['+5', '5'],
+            'plus sign with leading zeros and decimals' => ['+05.10', '5.10'],
+            'plus-signed zero' => ['+0', '0'],
+            'plus-signed zero with decimals' => ['+0.000', '0.000'],
+            'negative zero' => ['-0', '0'],
+            'negative zero with decimals' => ['-0.00', '0.00'],
+            'negative zero with leading zeros' => ['-000.0', '0.0'],
+            'negative zero with a decimal comma' => ['-0,00', '0.00'],
+        ];
+    }
+
+    public function testStoresAZeroResultOfArithmeticWithoutSign()
+    {
+        $this->assertSame('0.00', (new Money('-0.004', 'EUR'))->round()->getAmount());
+        $this->assertSame('0', (new Money('-0.4', 'EUR'))->ceil(0)->getAmount());
+        $this->assertSame('0.00', (new Money('-0.01', 'EUR'))->mul('0.1')->round()->getAmount());
+    }
+
+    public function testKeepsTheSignOfANegativeAmountBelowOneCent()
+    {
+        $this->assertSame('-0.001', (new Money('-0.001', 'EUR'))->getAmount());
+    }
+
+    public function testFormatsANegativeZeroWithoutSign()
+    {
+        $this->assertSame('0.00', (new Money('-0.00', 'EUR'))->formatAmount());
+        $this->assertSame('5.00 EUR', (new Money('+5', 'EUR'))->getAsString());
+    }
+
+    /**
+     * @param mixed $amount
+     *
+     * @dataProvider rejectsAnAmountThatIsNotANumberProvider
+     */
+    public function testRejectsAnAmountThatIsNotANumber(string $factory, $amount, string $message)
+    {
+        $this->expectException(MoneyException::class);
+        $this->expectExceptionMessage($message);
+
+        if ($factory === 'constructor') {
+            new Money($amount, 'EUR');
+        } else {
+            Money::$factory($amount, 'EUR');
+        }
+    }
+
+    /**
+     * @return array[]
+     */
+    public function rejectsAnAmountThatIsNotANumberProvider()
+    {
+        $rows = [];
+        $amounts = [
+            'true' => [true, 'boolean'],
+            'false' => [false, 'boolean'],
+            'an array' => [[1], 'array'],
+            'an object without __toString()' => [new stdClass(), 'object'],
+        ];
+        foreach ($amounts as $name => list($amount, $type)) {
+            $rows['constructor, ' . $name] = ['constructor', $amount, 'Amount must be a number, ' . $type . ' given'];
+            $rows['create, ' . $name] = ['create', $amount, 'Amount must be a number, ' . $type . ' given'];
+            $rows['createFromNoDelimiterAmount, ' . $name] = [
+                'createFromNoDelimiterAmount',
+                $amount,
+                'Amount must be a number, ' . $type . ' given',
+            ];
+            $rows['createFromCents, ' . $name] = ['createFromCents', $amount, 'Amount must be integer'];
+            $rows['createFromMinorUnits, ' . $name] = ['createFromMinorUnits', $amount, 'Amount must be integer'];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param mixed $currency
+     *
+     * @dataProvider rejectsACurrencyThatIsNotAStringProvider
+     */
+    public function testRejectsACurrencyThatIsNotAString(string $factory, $currency, string $message)
+    {
+        $this->expectException(MoneyException::class);
+        $this->expectExceptionMessage($message);
+
+        if ($factory === 'constructor') {
+            new Money('1', $currency);
+        } elseif ($factory === 'getFraction') {
+            Money::getFraction($currency);
+        } else {
+            Money::$factory('100', $currency);
+        }
+    }
+
+    /**
+     * @return array[]
+     */
+    public function rejectsACurrencyThatIsNotAStringProvider()
+    {
+        $rows = [];
+        $currencies = [
+            'true' => [true, 'boolean'],
+            'an array' => [['EUR'], 'array'],
+            'an object without __toString()' => [new stdClass(), 'object'],
+        ];
+        foreach (['constructor', 'createFromCents', 'createFromMinorUnits', 'getFraction'] as $factory) {
+            foreach ($currencies as $name => list($currency, $type)) {
+                $rows[$factory . ', ' . $name] = [$factory, $currency, 'Unsupported currency: ' . $type];
+            }
+        }
+
+        return $rows;
+    }
+
+    public function testKeepsTheMessageForAMissingCurrency()
+    {
+        $this->assertSame('Unsupported currency: ', $this->getMoneyExceptionMessage(function () {
+            return Money::createFromMinorUnits('100', null);
+        }));
+        $this->assertSame('Unsupported currency: ', $this->getMoneyExceptionMessage(function () {
+            return Money::getFraction(null);
+        }));
+    }
+
+    /**
+     * @dataProvider acceptsAnAmountAndCurrencyWithToStringProvider
+     */
+    public function testAcceptsAnAmountAndCurrencyWithToString(string $factory, string $expected)
+    {
+        $amount = new StringableOperand($factory === 'constructor' ? '5' : '500');
+        $currency = new StringableOperand('eur');
+
+        $money = $factory === 'constructor' ? new Money($amount, $currency) : Money::$factory($amount, $currency);
+
+        $this->assertSame($expected, $money->getAmount());
+        $this->assertSame('EUR', $money->getCurrency());
+    }
+
+    /**
+     * @return array[]
+     */
+    public function acceptsAnAmountAndCurrencyWithToStringProvider()
+    {
+        return [
+            'constructor' => ['constructor', '5'],
+            'cents' => ['createFromCents', '5.000000'],
+            'minor units' => ['createFromMinorUnits', '5.000000'],
+            'no delimiter amount' => ['createFromNoDelimiterAmount', '5.00'],
+        ];
+    }
+
+    /**
+     * @dataProvider rejectsAFloatItCannotWriteAsADecimalProvider
+     */
+    public function testRejectsAFloatItCannotWriteAsADecimal(float $amount, string $message)
+    {
+        $this->expectException(MoneyException::class);
+        $this->expectExceptionMessage($message);
+
+        new Money($amount, 'EUR');
+    }
+
+    /**
+     * @return array[]
+     */
+    public function rejectsAFloatItCannotWriteAsADecimalProvider()
+    {
+        return [
+            'float of at least 1e14' => [1.0E+14, 'Amount has invalid chars: 1.0E+14'],
+            'float below 1e-4' => [0.00001, 'Amount has invalid chars: 1.0E-5'],
+            'infinity' => [INF, 'Amount has invalid chars: INF'],
+            'negative infinity' => [-INF, 'Amount has invalid chars: -INF'],
+            'not a number' => [NAN, 'Amount has invalid chars: NAN'],
+        ];
+    }
+
+    /**
+     * @param int|string|float $amount
+     *
+     * @dataProvider normalizesTheAmountProvider
+     */
+    public function testNormalizesTheAmount(string $factory, $amount, string $expected)
+    {
+        $money = $factory === 'constructor' ? new Money($amount, 'EUR') : $this->createWithFactory($factory, $amount);
+
+        $this->assertSame($expected, $money->getAmount());
+    }
+
+    /**
+     * @return array[]
+     */
+    public function normalizesTheAmountProvider()
+    {
+        return [
+            'constructor, leading zeros' => ['constructor', '-00012.3400', '-12.3400'],
+            'constructor, decimal comma' => ['constructor', '-0,50', '-0.50'],
+            'constructor, zero with decimals' => ['constructor', '0.000000', '0.000000'],
+            'constructor, beyond the integer range' => ['constructor', '-9223372036854775809', '-9223372036854775809'],
+            'constructor, integer' => ['constructor', -99, '-99'],
+            'constructor, float' => ['constructor', 4.35, '4.35'],
+            'constructor, periodic float' => ['constructor', 0.3333333333333333, '0.33333333333333'],
+            'cents, leading zeros' => ['createFromCents', '000123', '1.230000'],
+            'cents, negative integer' => ['createFromCents', -1, '-0.010000'],
+            'minor units, negative string' => ['createFromMinorUnits', '-5', '-5.000000'],
+            'minor units, whole float' => ['createFromMinorUnits', 99999999999999.0, '99999999999999.000000'],
+            'no delimiter amount, negative string' => ['createFromNoDelimiterAmount', '-5', '-0.05'],
+            'no delimiter amount, whole float' => ['createFromNoDelimiterAmount', 99999999999999.0, '999999999999.99'],
+            'no delimiter amount, null' => ['createFromNoDelimiterAmount', null, '0.00'],
+        ];
+    }
+
+    /**
+     * @param int|string|float $amount
+     *
+     * @dataProvider rejectsAMalformedAmountProvider
+     */
+    public function testRejectsAMalformedAmount(string $factory, $amount, string $message)
+    {
+        try {
+            $factory === 'constructor' ? new Money($amount, 'EUR') : $this->createWithFactory($factory, $amount);
+            $this->fail('MoneyException expected');
+        } catch (MoneyException $exception) {
+            $this->assertSame($message, $exception->getMessage());
+        }
+    }
+
+    /**
+     * @return array[]
+     */
+    public function rejectsAMalformedAmountProvider()
+    {
+        return [
+            'constructor, two signs' => ['constructor', '+-5', 'Amount has invalid chars: +-5'],
+            'constructor, exponent in a string' => ['constructor', '1e3', 'Amount has invalid chars: 1e3'],
+            'constructor, leading space' => ['constructor', ' 5', 'Amount has invalid chars:  5'],
+            'constructor, thousands separator' => ['constructor', '1,000.50', 'Invalid amount: 1.000.50'],
+            'cents, two signs' => ['createFromCents', '+-5', 'Amount must be integer'],
+            'cents, fractional float' => ['createFromCents', 12.5, 'Amount must be integer'],
+            'minor units, plus sign' => ['createFromMinorUnits', '+5', 'Amount must be integer'],
+            'no delimiter amount, two signs' => ['createFromNoDelimiterAmount', '-+5', 'Invalid amount without delimiter: -+5'],
+        ];
+    }
+
+    /**
+     * @param mixed $amount
+     *
+     * @return Money
+     */
+    private function createWithFactory(string $factory, $amount)
+    {
+        if ($factory === 'createFromMinorUnits') {
+            return Money::createFromMinorUnits($amount, 'JPY');
+        }
+
+        return Money::$factory($amount, 'EUR');
+    }
+
+    public function testRejectsAStringableAmountThatIsEmpty()
+    {
+        try {
+            new Money(new StringableOperand(''), 'EUR');
+            $this->fail('MoneyException expected');
+        } catch (MoneyException $exception) {
+            $this->assertSame('Amount has invalid chars: ', $exception->getMessage());
+        }
+    }
+
+    /**
+     * @dataProvider keepsTheSignOfANegativeAmountNearZeroProvider
+     */
+    public function testKeepsTheSignOfANegativeAmountNearZero(string $amount, string $expected)
+    {
+        $this->assertSame($expected, (new Money($amount, 'EUR'))->getAmount());
+    }
+
+    /**
+     * @return array[]
+     */
+    public function keepsTheSignOfANegativeAmountNearZeroProvider()
+    {
+        return [
+            'one millionth with a decimal comma' => ['-0,000001', '-0.000001'],
+            'below the comparison scale' => ['-0.00000000000000000001', '-0.00000000000000000001'],
+        ];
+    }
+
+    public function testRejectsAResourceAsAmountOrCurrency()
+    {
+        $resource = fopen('php://memory', 'r');
+        try {
+            $this->assertSame('Amount must be a number, resource given', $this->getMoneyExceptionMessage(function () use ($resource) {
+                return new Money($resource, 'EUR');
+            }));
+            $this->assertSame('Unsupported currency: resource', $this->getMoneyExceptionMessage(function () use ($resource) {
+                return new Money('1', $resource);
+            }));
+        } finally {
+            fclose($resource);
+        }
+    }
+
+    /**
+     * @dataProvider setCurrencyRejectsProvider
+     * @param mixed $currency
+     */
+    public function testSetCurrencyRejects($currency, string $message)
+    {
+        $this->assertSame($message, $this->getMoneyExceptionMessage(function () use ($currency) {
+            return (new Money('1'))->setCurrency($currency);
+        }));
+    }
+
+    /**
+     * @return array[]
+     */
+    public function setCurrencyRejectsProvider()
+    {
+        return [
+            'integer ISO number' => [978, 'Unsupported currency: 978'],
+            'empty string' => ['', 'Unsupported currency: '],
+            'false' => [false, 'Unsupported currency: boolean'],
+            'stringable with an unknown code' => [new StringableOperand('eu'), 'Unsupported currency: EU'],
+        ];
+    }
+
+    /**
+     * @dataProvider writesAFloatByThePrecisionSettingProvider
+     */
+    public function testWritesAFloatByThePrecisionSetting(string $precision, float $amount, string $expected)
+    {
+        $previous = ini_get('precision');
+        ini_set('precision', $precision);
+        try {
+            $actual = (new Money($amount, 'EUR'))->getAmount();
+        } finally {
+            ini_set('precision', $previous);
+        }
+
+        $this->assertSame($expected, $actual);
+    }
+
+    /**
+     * @return array[]
+     */
+    public function writesAFloatByThePrecisionSettingProvider()
+    {
+        return [
+            'precision 17' => ['17', 0.1, '0.10000000000000001'],
+            'precision 10' => ['10', 0.1 + 0.2, '0.3'],
+        ];
+    }
+
+    /**
+     * @dataProvider subclassNormalizesTheAmountAndKeepsItsClassProvider
+     */
+    public function testSubclassNormalizesTheAmountAndKeepsItsClass(Money $money, string $expected)
+    {
+        $this->assertInstanceOf(CustomFractionMoney::class, $money);
+        $this->assertSame($expected, $money->getAmount());
+    }
+
+    /**
+     * @return array[]
+     */
+    public function subclassNormalizesTheAmountAndKeepsItsClassProvider()
+    {
+        return [
+            'no delimiter amount, negative zero' => [CustomFractionMoney::createFromNoDelimiterAmount('-0', 'ABC', 3), '0.000'],
+            'negated plus-signed' => [(new CustomFractionMoney('+5', 'ABC'))->negate(), '-5'],
+            'rounded negative below the smallest unit' => [(new CustomFractionMoney('-0.0004', 'ABC'))->round(), '0.000'],
+        ];
+    }
+
+    public function testSubclassRejectsABooleanAmount()
+    {
+        $this->assertSame('Amount must be a number, boolean given', $this->getMoneyExceptionMessage(function () {
+            return new CustomFractionMoney(true, 'ABC');
+        }));
+    }
+
+    private function getMoneyExceptionMessage(callable $create): string
+    {
+        try {
+            $create();
+        } catch (MoneyException $exception) {
+            return $exception->getMessage();
+        }
+        $this->fail('MoneyException expected');
     }
 }

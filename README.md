@@ -75,6 +75,24 @@ $timesTwo = $money->mul(2);
 $money->isLt($timesTwo); // true
 ```
 
+### Exact rates
+
+Pass a rate, or any other operand of `mul()` and `div()`, as a string when the result must be exact:
+
+```php
+$money->mul('0.3');
+```
+
+A float is read with the digits PHP prints for it under the `precision` setting (14 by default): `mul(0.1 + 0.2)`
+multiplies by `0.3` under the default and by `0.30000000000000004` under `precision=17`. A float of at least `1` that PHP
+prints in exponent notation (e.g. `123456789012345.0`) is rejected with `MoneyException` when those digits are not
+exact.
+
+### Small divisors
+
+`div()` puts no lower limit on the divisor: `div(1e-300)` divides by `10^-300` and gives a quotient about 300 digits
+long. A caller that expects a divisor in a known range checks it before dividing.
+
 [ico-build]: https://github.com/paysera/lib-money/workflows/CI/badge.svg
 [ico-version]: https://img.shields.io/packagist/v/evp/money.svg
 [ico-downloads]: https://img.shields.io/packagist/dt/evp/money.svg
